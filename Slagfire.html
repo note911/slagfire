@@ -69,7 +69,7 @@ body.home .h{visibility:hidden}
 <body>
 <div id="turn">Turn your phone sideways to play</div>
 <style>#turn{display:none;position:fixed;inset:0;z-index:9998;align-items:center;justify-content:center;padding:24px;text-align:center;background:#15171b;color:#f2f4f5;font:700 24px 'Chakra Petch',sans-serif}@media (orientation:portrait) and (pointer:coarse){#turn{display:flex}}</style>
-<script>addEventListener('click',async e=>{if(!matchMedia('(pointer:coarse)').matches||!e.target.closest('button'))return;try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();await screen.orientation.lock('landscape')}catch(x){}},true)</script>
+<script>addEventListener('click',async e=>{if(!matchMedia('(pointer:coarse)').matches||!e.target.closest('button')||e.target.closest('#fs'))return;try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();await screen.orientation.lock('landscape')}catch(x){}},true)</script>
 <div id="boot" role="status" style="position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:#15171b;color:#f2f4f5;font-family:'Chakra Petch',sans-serif">
 <div style="font-size:clamp(36px,10vw,72px);font-weight:700">Slagfire</div>
 <div style="width:min(260px,60vw);height:8px;background:#33363d;overflow:hidden"><i></i></div>
@@ -77,6 +77,10 @@ body.home .h{visibility:hidden}
 <style>#boot i{display:block;width:40%;height:100%;background:#ff7a1f;animation:pour 1.1s ease-in-out infinite alternate}@keyframes pour{to{transform:translateX(150%)}}@media (prefers-reduced-motion:reduce){#boot i{animation:none;width:100%}}</style>
 </div>
 <script>addEventListener('load',()=>document.getElementById('boot').remove())</script>
+<button id="fs" type="button" style="display:none;position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top,0px));z-index:10;padding:8px 14px;font:700 14px 'Chakra Petch',sans-serif;background:#15171bcc;color:#f2f4f5;border:1px solid #ffb02e;border-radius:4px">Full screen</button>
+<script>{const b=document.getElementById('fs'),d=document;{b.style.display='block';
+b.onclick=async()=>{b.blur();try{if(d.fullscreenElement)await d.exitFullscreen();else{await d.documentElement.requestFullscreen();await screen.orientation.lock('landscape')}}catch(x){if(!d.fullscreenElement)b.textContent='Open in Chrome for full screen'}};
+d.addEventListener('fullscreenchange',()=>b.textContent=d.fullscreenElement?'Exit full screen':'Full screen')}}</script>
 <div class="h" id="hurt"></div><div class="h" id="x"></div><div class="h" id="ban"></div>
 <div class="h" id="stat"><div id="num"></div><div class="bar"><i id="sh"></i></div><div class="bar"><i id="hp"></i></div><div class="bar"><i id="en"></i></div></div>
 <div class="h" id="score"></div><div class="h" id="feed"></div><div class="h" id="guns"></div>
@@ -102,12 +106,14 @@ const PACK={"M4A1":{"p":"kP6kBtv3kP6kBtv3mv5CBtv3mv5CBtv3mv4GB9v3mv4GB9v3mv5iCK/
 </script>
 <script>
 const $=id=>document.getElementById(id),V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),rnd=(a=1)=>(Math.random()-.5)*2*a;
-const PHONE=matchMedia('(pointer:coarse)').matches;const R=new THREE.WebGLRenderer({antialias:!PHONE,powerPreference:'high-performance'});const fit=()=>{const h=Math.min(PHONE?720:1080,Math.round((innerHeight||1080)*(devicePixelRatio||1)));R.setSize(Math.round(h*innerWidth/(innerHeight||h)),h,false);Object.assign(R.domElement.style,{width:innerWidth+'px',height:innerHeight+'px'})};fit();document.body.prepend(R.domElement);
+const PHONE=matchMedia('(pointer:coarse)').matches;const R=new THREE.WebGLRenderer({antialias:!PHONE,powerPreference:'high-performance'});let maxH=PHONE?540:1080;const fit=()=>{const h=Math.min(maxH,Math.round((innerHeight||1080)*(devicePixelRatio||1)));R.setSize(Math.round(h*innerWidth/(innerHeight||h)),h,false);Object.assign(R.domElement.style,{width:innerWidth+'px',height:innerHeight+'px'})};fit();document.body.prepend(R.domElement);
+// phones: cheap per-vertex lighting in place of the realistic materials
+if(PHONE)THREE.MeshStandardMaterial=class extends THREE.MeshLambertMaterial{constructor(o={}){const{normalMap,roughnessMap,metalnessMap,roughness,metalness,flatShading,...rest}=o;super(rest)}};
 R.outputEncoding=THREE.sRGBEncoding;R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.4;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x15171b);scene.fog=new THREE.Fog(0x15171b,24,80);
 const cam=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.03,120);cam.rotation.order='YXZ';scene.add(cam);
 onresize=()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();fit()};
-scene.add(new THREE.HemisphereLight(0xdfe6ee,0x3a3d44,PHONE?.7:.2));
+scene.add(new THREE.HemisphereLight(0xdfe6ee,0x3a3d44,PHONE?1.8:.2));if(PHONE){const sun=new THREE.DirectionalLight(0xffffff,.9);sun.position.set(4,10,6);scene.add(sun)}
 
 // something for the metals to reflect
 const lin=c=>new THREE.Color(c).convertSRGBToLinear(),env=new THREE.Scene();
@@ -133,9 +139,9 @@ function pbr(f,bump,drawn=256){
     const dx=(h[y*N+(x+s)%N]-h[y*N+(x+N-s)%N])*bump,dy=(h[(y+s)%N*N+x]-h[(y+N-s)%N*N+x])*bump,l=Math.hypot(dx,dy,1);
     img[1].data.set([128-127*dx/l,128+127*dy/l,128+127/l,255],(y*N+x)*4)}
   const[map,normalMap,orm]=img.map(d=>{const c=document.createElement('canvas');c.width=c.height=N;c.getContext('2d').putImageData(d,0,0);
-    const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;return t});
+    const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=PHONE?1:8;return t});
   map.encoding=THREE.sRGBEncoding;
-  return{map,normalMap,roughnessMap:orm,metalnessMap:orm,roughness:1,metalness:1}}
+  return{map,...(PHONE?{}:{normalMap}),roughnessMap:orm,metalnessMap:orm,roughness:1,metalness:1}}
 const edge=(u,v)=>Math.min(u,1-u,v,1-v),fbm=(u,v)=>noise(u,v,4)*.5+noise(u,v,16)*.3+noise(u,v,64)*.2,chipped=(u,v)=>noise(u,v,32)*.6+noise(u,v,8)*.4;
 function sheet(draw,N=256){const c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d');g.fillStyle=g.strokeStyle='#fff';draw(g,N);return c}
 function mask(draw,N){const d=sheet(draw,N).getContext('2d').getImageData(0,0,N,N).data;return(u,v)=>d[((v*N|0)*N+(u*N|0))*4+3]/255}
@@ -437,7 +443,7 @@ function write(P,i){
   P.size[i]=p.s0+(p.s1-p.s0)*t;P.alpha[i]=p.a*Math.min(1,(1-t)*2.5)}
 // speed: random scatter, dir: shared velocity, up: extra lift, jitter: spawn radius
 function emit(P,x,y,z,{n=1,color=0xffffff,to=color,speed=1,dir,up=0,jitter=0,life=.5,size=.1,end=0,grav=0,drag=0,bounce=0,alpha=1}={}){
-  const c=rgb(color),c1=rgb(to);
+  const c=rgb(color),c1=rgb(to);if(PHONE)n=Math.ceil(n/3);
   for(let i=0;i<n;i++){
     let a,b,d;do{a=rnd();b=rnd();d=rnd()}while(a*a+b*b+d*d>1);
     const l=life*(.6+Math.random()*.6),j=P.n<P.max?P.n++:Math.random()*P.max|0;
@@ -581,7 +587,12 @@ function animate(dt){
   gun.position.x=.26+Math.cos(gait*.5)*.018*bob;
   gun.position.y=-.25+Math.sin(gait)*.014*bob+Math.sin(time*2)*.004-(me.ground?0:.03);
   gun.rotation.z=Math.cos(gait*.5)*.04*bob;gun.rotation.x=kick*1.2}
+let frames=0,since=0; // phones: step the resolution down while the frame rate stays low
+function adapt(t){if(!PHONE)return;if(!playing||!since||t-last>500){since=t;frames=0;return}
+  frames++;if(t-since<2000)return;if(frames*1000/(t-since)<45&&maxH>360){maxH-=60;fit()}since=t;frames=0}
 function loop(t){
+  if(PHONE&&t-last<10){requestAnimationFrame(loop);return} // 120 Hz screens: draw every other refresh
+  adapt(t);
   const dt=Math.min(.033,(t-last)/1000||0);last=t;
   if(playing){
     time+=dt;step(dt);ambient(dt);simulate(HOT,dt);simulate(SOFT,dt);
